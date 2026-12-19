@@ -1,0 +1,4 @@
+{
+  "flakyPatterns": ["timing", "order-dependent", "randomness"],
+  "sonarRuleKeys": ["typescript:S5863", "typescript:S1764"]
+}

@@ -1,0 +1,6 @@
+{
+  "maxFixesPerNight": 8,
+  "flakinessRuns": 10,
+  "verificationRuns": 10,
+  "sonarPollTimeoutMs": 300000
+}
