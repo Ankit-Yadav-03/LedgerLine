@@ -33,6 +33,7 @@ export type WorkItem = {
   sonarIssueKey?: string;
   sonarRuleKey?: string;
   sonarSeverity?: string;
+  sonarMessage?: string; // not in spec 3.1: the Fixer prompt needs the issue text (spec 4.3 "issue detail")
   // shared
   status: WorkItemStatus;
   attempts: number;
@@ -85,6 +86,7 @@ export type RatchetEntry = {
 
 // architecture.md section 7
 export type CheckpointStep =
+  | 'detect' // not in architecture.md section 7's list, but detection is a state transition too
   | 'claim'
   | 'tirion_call'
   | 'commit'
@@ -93,11 +95,27 @@ export type CheckpointStep =
   | 'ratchet'
   | 'terminal';
 
+/** Per-attempt facts the spec's WorkItem has no field for. Merged forward from the previous checkpoint. */
+export type CheckpointMeta = {
+  windowKey?: string; // run id of the night this item was claimed in (nightly cap accounting)
+  baseSha?: string;
+  commitSha?: string;
+  tirionOutcome?: 'changed' | 'unstable' | 'no_change' | 'error';
+  verifyPasses?: number;
+  verifyFailures?: number;
+  failureReason?: string; // fed back into the Fixer prompt on attempt 2
+  prNumber?: number;
+  flakyBefore?: number;
+  sonarBefore?: number;
+  newCollateralFailures?: number;
+};
+
 export type Checkpoint = {
   workItemId: string;
   step: CheckpointStep;
   data: WorkItem;
   stepIndex?: number; // for verify_run
+  meta?: CheckpointMeta;
   ts: string;
 };
 

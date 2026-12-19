@@ -64,6 +64,8 @@ export type DecisionLedger = {
   /** Drop a torn trailing line left by a SIGKILLed writer. Call once at worker start and log the result. */
   recover(): Promise<{ droppedBytes: number }>;
   verify(): Promise<VerifyResult>;
+  /** All entries, parsed. Does not verify the chain; call verify() for that. */
+  entries(): Promise<LedgerEntry[]>;
 };
 
 export function createDecisionLedger(
@@ -112,5 +114,6 @@ export function createDecisionLedger(
       ),
     recover: () => withFileLock(path, async () => ({ droppedBytes: await dropTornTail(path) }), opts.lock),
     verify: () => verifyLedgerFile(path),
+    entries: async () => (await readJsonlLines(path)).lines.map((l) => JSON.parse(l) as LedgerEntry),
   };
 }

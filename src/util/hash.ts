@@ -2,6 +2,15 @@ import { createHash } from 'node:crypto';
 
 export const GENESIS_HASH = '0'.repeat(64);
 
+export function sha1Hex(input: string): string {
+  return createHash('sha1').update(input, 'utf8').digest('hex');
+}
+
+/** Work item id: sha1(repo + file + testName | issueKey). NUL-joined so adjacent parts cannot collide. */
+export function workItemId(repo: string, file: string, key: string): string {
+  return sha1Hex([repo, file, key].join('\0'));
+}
+
 export function sha256Hex(input: string): string {
   return createHash('sha256').update(input, 'utf8').digest('hex');
 }
