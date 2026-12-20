@@ -16,6 +16,9 @@ export const WORK_ITEM_STATUSES = [
 ] as const;
 export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];
 
+/** Fixer attempts per item before it is queued for a human (Technical_spec.md 4.3/4.4). */
+export const MAX_ATTEMPTS = 2;
+
 /** Skipped on resume (spec section 7). */
 export const TERMINAL_STATUSES = ['stabilised', 'unresolved', 'rejected', 'queued_for_human'] as const;
 
@@ -108,6 +111,10 @@ export type CheckpointMeta = {
   flakyBefore?: number;
   sonarBefore?: number;
   newCollateralFailures?: number;
+  gateStatus?: 'OK';
+  lastFailureMessage?: string;
+  flakyAfter?: number;
+  sonarAfter?: number;
 };
 
 export type Checkpoint = {

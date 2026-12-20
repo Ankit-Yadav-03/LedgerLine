@@ -28,3 +28,46 @@ export async function makeSandbox(files: Record<string, string> = {}, env: Recor
   const run = await openRun(runs);
   return { dir, repo, runs, cfg, ctx: { cfg, ledger, cps, run } };
 }
+
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { appendFile } from 'node:fs/promises';
+import { recordTransition } from '../src/state/checkpoints.ts';
+import type { WorkItem } from '../src/types.ts';
+import { workItemId } from '../src/util/hash.ts';
+import type { TirionResult } from '../src/integrations/tirion.ts';
+
+const execFileP = promisify(execFile);
+export const sh = async (cwd: string, cmd: string, args: string[]) => (await execFileP(cmd, args, { cwd })).stdout.trim();
+
+export async function initGit(repo: string): Promise<void> {
+  await sh(repo, 'git', ['init', '-q', '-b', 'main']);
+  await sh(repo, 'git', ['config', 'user.name', 'T']);
+  await sh(repo, 'git', ['config', 'user.email', 't@t.t']);
+  await sh(repo, 'git', ['add', '-A']);
+  await sh(repo, 'git', ['commit', '-q', '-m', 'init']);
+}
+
+export const flakyItem = (file: string, testName: string, over: Partial<WorkItem> = {}): WorkItem => ({
+  id: workItemId('owner/sample', file, testName),
+  type: 'flaky_test', file, testName, runs: { total: 10, passed: 7, failed: 3 }, flakinessScore: 0.3,
+  failureMessages: ['expected false to be true'], status: 'detected', attempts: 0, onAllowlist: true, ...over,
+});
+
+export async function seedItem(sbx: Sandbox, item: WorkItem): Promise<WorkItem> {
+  await recordTransition(sbx.ctx, 'runner', item, 'detect', {}, 'detected', {});
+  return item;
+}
+
+export type TirionBehaviour = (call: number, cwd: string, prompt: string) => Promise<{ stdout?: string; exitCode?: number; timedOut?: boolean } | void>;
+
+/** Scripted stand-in for the Tirion CLI. Records every prompt it was given. */
+export function fakeTirion(behaviour: TirionBehaviour = async (_n, cwd) => { await appendFile(join(cwd, 'tests/a.test.ts'), '\n// fixed\n'); }) {
+  const prompts: string[] = [];
+  const fn = async (o: { prompt: string; cwd: string }): Promise<TirionResult> => {
+    prompts.push(o.prompt);
+    const r = (await behaviour(prompts.length, o.cwd, o.prompt)) ?? {};
+    return { exitCode: r.exitCode ?? 0, stdout: r.stdout ?? 'ok', stderr: '', timedOut: r.timedOut ?? false, wallClockMs: 3 };
+  };
+  return { fn, prompts };
+}
