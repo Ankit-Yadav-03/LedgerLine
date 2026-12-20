@@ -20,6 +20,9 @@ Written by Claude (Anthropic chat assistant), not Tirion. Timestamps are from th
 | 2026-12-20 01:19 IST | Repo scaffold, `package.json`, `tsconfig.json`, config, docs, stubs | milestone 1 |
 | 2026-12-20 01:19 IST | `src/types.ts` | milestone 2 |
 | 2026-12-20 01:19 IST | `src/util/hash.ts`, `src/util/jsonl.ts`, `src/ledger/decisionLedger.ts`, `scripts/verify-ledger.ts`, `tests/*` | milestone 3 |
+| (same session) | `src/config.ts`, `src/integrations/{tirion,sonarqube,github,testRunner}.ts` | milestones 4-5 |
+| (same session) | `src/agents/*`, `src/ledger/{spendLedger,ratchet}.ts`, `src/state/*`, `src/util/diff.ts`, `prompts/*` | milestones 5-8 |
+| (same session) | `src/omega/*`, `src/index.ts`, `scripts/*`, `tests/**`, `README.md`, CI workflow | milestones 9-10 |
 
 ## Tirion sessions
 
