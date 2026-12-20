@@ -174,8 +174,22 @@ async function phasePr(ctx: GatekeeperCtx, deps: GatekeeperDeps, cp: Checkpoint)
   await recordTransition(ctx, 'gatekeeper', { ...item, prUrl: pr.url }, 'gate_check', { meta: { prNumber: pr.number, gateStatus: undefined } }, 'pr_opened', { pr: pr.number, url: pr.url, branch });
 }
 
-const isTarget = (ctx: GatekeeperCtx, item: WorkItem, i: SonarIssue) =>
-  item.type === 'quality_issue' && i.rule === item.sonarRuleKey && componentToPath(ctx.cfg.sonar.projectKey, i.component) === item.file && i.message === item.sonarMessage;
+const signature = (ctx: GatekeeperCtx, i: SonarIssue) => `${i.rule}|${componentToPath(ctx.cfg.sonar.projectKey, i.component)}|${i.message}`;
+
+function countBySignature(ctx: GatekeeperCtx, issues: SonarIssue[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const i of issues) m.set(signature(ctx, i), (m.get(signature(ctx, i)) ?? 0) + 1);
+  return m;
+}
+
+/**
+ * Comparing multisets of rule|file|message between main and the PR makes this independent of whether SonarQube
+ * lists every issue in a changed file or only new-code issues: an issue that was on main and is not on the PR is
+ * "resolved"; one on the PR in excess of main is "new".
+ */
+const targetSignature = (ctx: GatekeeperCtx, item: WorkItem) => `${item.sonarRuleKey}|${item.file}|${item.sonarMessage}`;
+const newIssueCount = (main: Map<string, number>, pr: Map<string, number>) =>
+  [...pr].reduce((n, [sig, c]) => n + Math.max(0, c - (main.get(sig) ?? 0)), 0);
 
 async function phaseGate(ctx: GatekeeperCtx, deps: GatekeeperDeps, cp: Checkpoint): Promise<void> {
   const item = cp.data;
@@ -191,8 +205,10 @@ async function phaseGate(ctx: GatekeeperCtx, deps: GatekeeperDeps, cp: Checkpoin
     return;
   }
   if (item.type === 'quality_issue') {
-    const prIssues = await deps.sonar.listTestFileIssues(ctx.cfg.sonar.projectKey, { pullRequest: pr });
-    if (prIssues.some((i) => isTarget(ctx, item, i))) {
+    const main = countBySignature(ctx, await deps.sonar.listTestFileIssues(ctx.cfg.sonar.projectKey));
+    const onPr = countBySignature(ctx, await deps.sonar.listTestFileIssues(ctx.cfg.sonar.projectKey, { pullRequest: pr }));
+    const sig = targetSignature(ctx, item);
+    if ((onPr.get(sig) ?? 0) >= (main.get(sig) ?? 0)) {
       await failAttempt(ctx, deps, cp, 'issue_not_resolved', `SonarQube still reports ${item.sonarRuleKey} "${item.sonarMessage}" in ${item.file}`);
       return;
     }
@@ -203,8 +219,8 @@ async function phaseGate(ctx: GatekeeperCtx, deps: GatekeeperDeps, cp: Checkpoin
 /**
  * Dual ratchet. flaky_count: open flaky items, minus this one if it is a flaky fix, plus tests that fail in a
  * whole-file run on the fix commit and are not already known open items. sonar_issue_count: issues on main,
- * minus the target if it is a quality fix (confirmed gone), plus the PR analysis's non-target issues
- * (SonarQube reports only new-code issues on a PR, so they are all new). Either metric rising reverts the branch.
+ * minus the target if it is a quality fix (confirmed gone), plus issues on the PR in excess of main (see
+ * newIssueCount). Either metric rising reverts the branch.
  */
 async function phaseRatchet(ctx: GatekeeperCtx, deps: GatekeeperDeps, cp: Checkpoint): Promise<void> {
   const item = cp.data;
@@ -214,11 +230,12 @@ async function phaseRatchet(ctx: GatekeeperCtx, deps: GatekeeperDeps, cp: Checkp
   const whole = await deps.exec({ cwd: ctx.cfg.repoPath, command: ctx.cfg.testCommand, file: item.file, timeoutMs: PER_RUN_TIMEOUT_MS });
   const known = new Set((await ctx.cps.listLatest()).filter((c) => c.data.type === 'flaky_test' && c.data.status !== 'stabilised' && c.data.file === item.file).map((c) => c.data.testName));
   const collateral = whole.outcomes.filter((o) => o.status === 'failed' && !known.has(o.fullName)).length;
-  const prIssues = await deps.sonar.listTestFileIssues(ctx.cfg.sonar.projectKey, { pullRequest: pr });
+  const mainIssues = countBySignature(ctx, await deps.sonar.listTestFileIssues(ctx.cfg.sonar.projectKey));
+  const prIssues = countBySignature(ctx, await deps.sonar.listTestFileIssues(ctx.cfg.sonar.projectKey, { pullRequest: pr }));
   const flakyBefore = meta.flakyBefore ?? 0;
   const sonarBefore = meta.sonarBefore ?? 0;
   const flakyAfter = flakyBefore - (item.type === 'flaky_test' ? 1 : 0) + collateral;
-  const sonarAfter = sonarBefore - (item.type === 'quality_issue' ? 1 : 0) + prIssues.filter((i) => !isTarget(ctx, item, i)).length;
+  const sonarAfter = sonarBefore - (item.type === 'quality_issue' ? 1 : 0) + newIssueCount(mainIssues, prIssues);
   const entries = [evaluateRatchet('flaky_count', flakyBefore, flakyAfter, item.id), evaluateRatchet('sonar_issue_count', sonarBefore, sonarAfter, item.id)];
   await createRatchetLedger(join(ctx.cfg.runsDir, 'ratchet.jsonl')).recordOnce(entries);
   const regressed = entries.filter((e) => e.verdict === 'regressed');

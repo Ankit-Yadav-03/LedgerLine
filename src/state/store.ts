@@ -29,6 +29,7 @@ const INITIAL_STATE: RunState = {
 export type RunHandle = {
   /** The run id doubles as the nightly window key. */
   id: string;
+  startedAt: string;
   resumed: boolean;
   state(): RunState;
   patch(p: Partial<RunState>): Promise<RunState>;
@@ -75,6 +76,7 @@ export async function openRun(
 
   return {
     id,
+    startedAt: record.startedAt ?? record.createdAt,
     resumed,
     state: () => state,
     patch: async (p) => {

@@ -11,7 +11,9 @@
     "ledgerline": "node src/index.ts",
     "verify-ledger": "node scripts/verify-ledger.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "crash-test": "scripts/crash-test.sh",
+    "seed-flakes": "scripts/seed-flakes.sh"
   },
   "dependencies": {
     "@future-agi/omega-core": "^1.7.0",

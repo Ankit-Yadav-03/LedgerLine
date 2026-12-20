@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Git } from '../integrations/github.ts';
+import { GithubError, type Git } from '../integrations/github.ts';
 import type { callTirion as callTirionFn } from '../integrations/tirion.ts';
 import { createSpendLedger } from '../ledger/spendLedger.ts';
 import { recordTransition } from '../state/checkpoints.ts';
@@ -75,6 +75,8 @@ export type FixerDeps = {
   onReady: (itemId: string) => Promise<void>;
   /** Dry run: called with the Tirion change sitting uncommitted in the working tree. */
   onDryRunVerify: (itemId: string) => Promise<void>;
+  /** Production: one failing item is logged (item_error) and skipped instead of blocking the night. Tests leave it off. */
+  isolateErrors?: boolean;
 };
 
 type Step = 'none' | 'attempt' | 'commit' | 'exhausted' | 'handoff' | 'done';
@@ -192,13 +194,24 @@ async function dryRunItem(ctx: AgentCtx, deps: FixerDeps, item: WorkItem): Promi
 }
 
 /** One Fixer pass: resume in-flight items, then claim new allowlisted ones while the nightly cap allows. */
-export async function runFixer(ctx: AgentCtx, deps: FixerDeps): Promise<void> {
+export async function runFixer(ctx: AgentCtx, deps: FixerDeps, opts: { inFlightOnly?: boolean } = {}): Promise<void> {
   const { cfg, cps, ledger, run } = ctx;
   const all = await cps.listLatest();
 
-  for (const cp of all.filter((c) => c.data.status === 'claimed' || c.data.status === 'fixing' || c.data.status === 'verifying')) {
-    await processItem(ctx, deps, cp.workItemId);
+  /** GitHub rate-limit exhaustion always stops the run; any other item failure is isolated only in production. */
+  async function guarded(itemId: string, fn: () => Promise<void>): Promise<void> {
+    try {
+      await fn();
+    } catch (e) {
+      if (deps.isolateErrors !== true || e instanceof GithubError) throw e;
+      await ledger.append({ agent: 'fixer', action: 'item_error', subject: itemId, detail: { error: (e as Error).message } });
+    }
   }
+
+  for (const cp of all.filter((c) => c.data.status === 'claimed' || c.data.status === 'fixing' || c.data.status === 'verifying')) {
+    await guarded(cp.workItemId, () => processItem(ctx, deps, cp.workItemId));
+  }
+  if (opts.inFlightOnly === true) return;
 
   const detected = all
     .filter((c) => c.data.status === 'detected' && c.data.onAllowlist)
@@ -213,13 +226,13 @@ export async function runFixer(ctx: AgentCtx, deps: FixerDeps): Promise<void> {
       return;
     }
     if (cfg.dryRun) {
-      await dryRunItem(ctx, deps, cp.data);
+      await guarded(cp.workItemId, () => dryRunItem(ctx, deps, cp.data));
       continue;
     }
     const claimed = await cps.claim(cp.workItemId, run.id);
     if (claimed === undefined) continue;
     await ledger.append({ agent: 'fixer', action: 'claim', subject: cp.workItemId, detail: { checkpoint: claimed.data.lastCheckpoint ?? '', windowKey: run.id } });
     await run.patch({ claimedTonight: run.state().claimedTonight + 1 });
-    await processItem(ctx, deps, cp.workItemId);
+    await guarded(cp.workItemId, () => processItem(ctx, deps, cp.workItemId));
   }
 }

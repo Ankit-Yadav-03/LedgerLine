@@ -36,8 +36,19 @@ describe('parseVitestJson', () => {
 describe('buildTestCommand', () => {
   it('appends output file, file and an escaped -t filter, shell-quoted', () => {
     expect(buildTestCommand('npx vitest run --reporter=json', '/tmp/o.json', "tests/it's.test.ts", 'a (b) [c]')).toBe(
-      `npx vitest run --reporter=json --outputFile='/tmp/o.json' 'tests/it'\\''s.test.ts' -t 'a \\(b\\) \\[c\\]'`,
+      `npx vitest run --reporter=json --outputFile='/tmp/o.json' 'tests/it'\\''s.test.ts' -t 'a.*\\(b\\).*\\[c\\]'`,
     );
+  });
+});
+
+describe('name filter (regression: Vitest 5 matches -t against "suite > test", a space-joined name matched nothing)', () => {
+  it.each([['retry client > retries on 429'], ['retry client retries on 429']])('the pattern for "retry client retries on 429" matches %s', (name) => {
+    const m = /-t '([^']*)'/.exec(buildTestCommand('v', '/o', undefined, 'retry client retries on 429'));
+    expect(new RegExp(m![1] as string).test(name)).toBe(true);
+  });
+  it('does not match an unrelated test', () => {
+    const m = /-t '([^']*)'/.exec(buildTestCommand('v', '/o', undefined, 'retry client retries on 429'));
+    expect(new RegExp(m![1] as string).test('retry client > gives up on a 500')).toBe(false);
   });
 });
 

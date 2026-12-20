@@ -53,13 +53,18 @@ export function parseVitestJson(raw: string | unknown, cwd: string): TestOutcome
 
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/**
+ * Vitest matches -t against the suite hierarchy joined with " > " ("retry client > retries on 429"), while our
+ * fullName joins with spaces. Spaces become ".*" so both forms match; callers still compare outcomes by exact fullName.
+ */
+const namePattern = (testName: string) => escapeRegex(testName).replace(/ /g, '.*');
 
 export function buildTestCommand(base: string, outputFile: string, file?: string, testName?: string): string {
   return [
     base,
     `--outputFile=${q(outputFile)}`,
     file !== undefined ? q(file) : '',
-    testName !== undefined ? `-t ${q(escapeRegex(testName))}` : '',
+    testName !== undefined ? `-t ${q(namePattern(testName))}` : '',
   ]
     .filter((p) => p !== '')
     .join(' ');

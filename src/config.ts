@@ -39,6 +39,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, root: string = 
   const limits = readJson<Limits>(join(root, 'config', 'limits.json'));
   const allowlist = readJson<Allowlist>(join(root, 'config', 'allowlist.json'));
   limits.maxFixesPerNight = positiveInt('MAX_FIXES_PER_NIGHT', env.MAX_FIXES_PER_NIGHT, limits.maxFixesPerNight);
+  limits.flakinessRuns = positiveInt('FLAKINESS_RUNS', env.FLAKINESS_RUNS, limits.flakinessRuns);
+  limits.verificationRuns = positiveInt('VERIFICATION_RUNS', env.VERIFICATION_RUNS, limits.verificationRuns);
   return {
     root,
     runsDir: resolve(root, env.RUNS_DIR ?? 'runs'),
