@@ -1,5 +1,7 @@
 # Demo storyboard (<= 3:00, with buffer — do not storyboard to exactly 3:00)
 
+This is a recording plan, not evidence that these beats have already happened. Replace the illustrative F1/Q1 labels and screen captures with IDs and artifacts from a genuine run. Do not record or present any beat until the matching real Tirion, SonarQube, Omega, and recovery evidence exists.
+
 | Time | Beat | What is on screen |
 |---|---|---|
 | 0:00–0:12 | Problem | A flaky test failing intermittently in CI; "re-run failed jobs" button. |

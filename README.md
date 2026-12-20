@@ -109,9 +109,9 @@ Run-level state (the Runner's cursor, the nightly-cap counter, tick checkpoints)
 
 ## What is verified and what is not
 
-| Verified (automated) | Not verified: check before relying on it |
+| Automated coverage and observed status | Not verified: check before relying on it |
 |---|---|
-| 189 unit/integration tests: ledger tamper detection, torn-tail recovery, lock across processes, every Fixer/Gatekeeper phase and its resume point, caps, dry run, no-merge and no-Tirion-import guards | **The real Tirion CLI.** Flags (`--prompt <file> --cwd <dir> --non-interactive`) come from the spec, which contradicts itself (§4.3 vs §5). Only a stand-in (`tests/fixtures/fake-tirion.mjs`, which knows only the seeded repo) has been run. |
+| 189 unit/integration tests are present, covering ledger tamper detection, torn-tail recovery, cross-process locks, Fixer/Gatekeeper phases and resume points, caps, dry run, no-merge and no-Tirion-import guards. On this Windows machine, 180 passed and 9 failed; the failures include subprocess/shell spawning, path/line-ending behavior and a timezone-sensitive date expectation. | **A clean full-suite pass on the supported POSIX environment.** The README's Linux/macOS path is the supported path; Windows is untested. Also **the real Tirion CLI**: only a stand-in (`tests/fixtures/fake-tirion.mjs`, which knows only the seeded repo) has been used for runtime integration. |
 | End-to-end crash test against real Vitest runs, real git, a local origin remote | **Real GitHub and SonarQube Cloud.** The mock evaluates two rules by regex. Check: the gate/issue API shapes, that rule keys `typescript:S1764` and `typescript:S5863` fire on the seeded files, and that a PR analysis exists when the poll starts (CI workflow included). |
 | `-t` name filtering against Vitest 5 (a real bug the crash test caught) | **SonarQube PR semantics.** Issue resolution and "new issue" counts compare `rule|file|message` multisets between main and the PR, so they hold whether the PR lists all issues in changed files or only new-code ones. If it lists only new-code issues, an unchanged-but-unfixed issue looks "resolved"; the gate is the backstop. |
 | DRY_RUN creates no branch, commit, PR or status change | **Windows.** Untested. |
@@ -138,4 +138,4 @@ scripts/           crash-test.sh, seed-flakes.sh, verify-ledger.ts
 tests/             unit + integration tests; fixtures/ holds the Tirion stand-in and mock services
 ```
 
-Built with Tirion: see `docs/tirion-build-log.md` for exactly which parts. Licence: add one before publishing.
+Built with Tirion: see `docs/tirion-build-log.md` for exactly which parts. The repository is licensed under MIT; see `LICENSE`.
